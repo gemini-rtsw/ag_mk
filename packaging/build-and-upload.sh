@@ -1,10 +1,11 @@
 #!/bin/bash
 #
-# build-and-upload.sh -- build the two SHARED EPICS-3.14 RPMs and register them
+# build-and-upload.sh -- build the SHARED EPICS-3.14 RPMs and register them
 # in the gemini-rtsw rpm-repo.
 #
 #   rtems410        the frozen RTEMS 4.10 cross-toolchain (repackaged)
 #   epics-base-314  EPICS base R3.14.12.8, host + RTEMS-mvme2307/mvme3100
+#   tdct-314        production's tdct 2.17.5 (schematic -> .db for 3.14 IOCs)
 #
 # These are shared: ag_mk and the second EPICS 3.14 repo both BuildRequire
 # them, which is why they belong in rpm-repo rather than vendored per-repo.
@@ -38,7 +39,7 @@ while [ $# -gt 0 ]; do
         --tarballs) TARBALLS=$(argval "$@"); shift 2 ;;
         --out)      OUT=$(argval "$@"); shift 2 ;;
         --el)       EL=$(argval "$@"); shift 2 ;;
-        --only)     ONLY=$(argval "$@"); shift 2 ;;   # rtems410 | epics-base-314
+        --only)     ONLY=$(argval "$@"); shift 2 ;;   # rtems410 | epics-base-314 | tdct-314
         --upload)   DO_UPLOAD=1; shift ;;
         -h|--help)  sed -n '2,24p' "$0"; exit 0 ;;
         *) echo "unknown arg: $1" >&2; exit 1 ;;
@@ -180,6 +181,14 @@ if [ -z "$ONLY" ] || [ "$ONLY" = "epics-base-314" ]; then
     # No prerequisite RPM: rtems410 is a runtime Requires, not a BuildRequires,
     # so there is nothing to install to run this repackage.
     build_spec epics-base-314.spec "$src"
+fi
+
+# ---------------------------------------------------------------------------
+# Stage 3 -- tdct-314. Production's tdct 2.17.5, pure repackage (see spec).
+# ---------------------------------------------------------------------------
+if [ -z "$ONLY" ] || [ "$ONLY" = "tdct-314" ]; then
+    src=$(pick tdct-2.17.5-prod.tgz)
+    build_spec tdct-314.spec "$src"
 fi
 
 echo ""

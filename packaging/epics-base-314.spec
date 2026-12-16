@@ -26,15 +26,19 @@
 # gemTdct, CONFIG.Gem, RULES.Gem -- stay exactly as production had them, and
 # the extras the rebuild produces (Perl CA bindings) are not shipped.
 #
-# TWO GEMINI CONFIG FILES ARE ADJUSTED for this environment, nothing else:
+# ONE GEMINI CONFIG FILE IS ADJUSTED for this environment, nothing else:
 #   configure/CONFIG_SITE  gains  MSI = $(EPICS_BASE_HOST_BIN)/msi
 #       so msi is found without putting the 3.14 tools on everyone's PATH.
-#   configure/CONFIG.Gem   SYS_TDCT_PATHS gains $(TDCT)/library/{default_tdct,
-#       epics,gemini}. The 2019 file only searched $(EPICS)/extensions/src/tdct/sym,
-#       where production's tdct 2.17.5 kept every symbol; the tdct 2.18.6 RPM
-#       splits them into library/. Without this TDCT silently skips every
-#       hierarchical sub-schematic (inhier/hwin/hwout not found): ag_top.db came
-#       out with 12 of its 2009 records and the build still "succeeded".
+#
+# CONFIG.Gem and RULES.Gem stay byte-identical to production (checked below).
+# They run TDCT as $(EPICS)/extensions/src/tdct/tdct.jar with symbols from
+# $(EPICS)/extensions/src/tdct/sym -- production's tdct 2.17.5, which the
+# tdct-314 RPM installs at exactly that path. IOC builds set
+# EPICS=/gem_sw/epics/R3.14.12.8, as the production build hosts do.
+# Release 2 instead pointed CONFIG.Gem at the EPICS 7 tdct 2.18.6. That tdct
+# writes different databases from the same schematics: 2.17.5 drops pproc PP
+# on links to hwin/hwout ports, 2.18.6 keeps it (10 links in PCS's m1.db), and
+# its library/epics/aos.sym shadowed PCS's aos sub-sheet (17 records lost).
 #
 # INSTALL PATH: the original /gem_sw/epics/R3.14.12.8/base, so every IOC's and
 # support module's configure/RELEASE resolves unchanged.
@@ -61,7 +65,7 @@ Version:        3.14.12.8
 # Release 1: host half rebuilt for EL9. Release 0 was the straight repackage.
 # Fixed rather than git-derived: rpm-repo tags are keyed on the full NVRA and
 # never overwrite, and this names what it is -- the 2019 production snapshot.
-Release:        2.gem20190703%{?dist}
+Release:        3.gem20190703%{?dist}
 Summary:        EPICS base R3.14.12.8 (Gemini), host and RTEMS 4.10 cross builds
 License:        EPICS Open License
 Source0:        epics-base-R3.14.12.8-prebuilt.tar.gz
@@ -157,9 +161,10 @@ cat >> $C/CONFIG_SITE <<'MSIEOF'
 # PATH here. See the spec header.
 MSI = $(EPICS_BASE_HOST_BIN)/msi
 MSIEOF
-sed -i 's|^export SYS_TDCT_PATHS = $(TDCT_PATHS2):$(EPICS)/extensions/src/tdct/sym$|export SYS_TDCT_PATHS = $(TDCT_PATHS2):$(TDCT)/sym:$(TDCT)/library/default_tdct:$(TDCT)/library/epics:$(TDCT)/library/gemini|' $C/CONFIG.Gem
-# The sed must have matched: a silent no-op here reproduces the 12-of-2009 bug.
-grep -q 'library/gemini' $C/CONFIG.Gem || { echo "ERROR: CONFIG.Gem TDCT path not patched" >&2; exit 1; }
+# CONFIG.Gem must be production's file, unchanged (md5 of
+# /gem_sw/epics/R3.14.12.8/base/configure/CONFIG.Gem, checked 2026-12-15).
+echo "8eefb1f35e5b36c528327d6a24026667  $C/CONFIG.Gem" | md5sum -c --quiet - \
+    || { echo "ERROR: CONFIG.Gem differs from production" >&2; exit 1; }
 
 # Nothing may still need readline 6 -- that was the whole point.
 if grep -l 'libreadline\.so\.6' $RPM_BUILD_ROOT%{prefix_dir}/bin/%{host_arch}/* \
@@ -198,6 +203,14 @@ done
 %{prefix_dir}/templates
 
 %changelog
+* Tue Dec 15 2026 Hawi Stecher - 3.14.12.8-3.gem20190703
+- CONFIG.Gem back to production's file, unchanged (md5-checked at install time).
+  Release 2 pointed it at the EPICS 7 tdct 2.18.6, which builds different
+  databases than production's tdct 2.17.5: PCS m1.db lost 17 records
+  (library/epics/aos.sym shadowed the aos sub-sheet) and 10 links gained PP.
+  3.14 IOCs now build with production's tdct from the tdct-314 RPM and
+  EPICS=/gem_sw/epics/R3.14.12.8 (REL-5084).
+
 * Fri Oct 30 2026 Hawi Stecher <hawi.stecher@noirlab.edu> - 3.14.12.8-2.gem20190703
 - Build msi from the production extension source and point MSI at it.
 - Add tdct 2.18.6's library/ dirs to SYS_TDCT_PATHS in CONFIG.Gem; without

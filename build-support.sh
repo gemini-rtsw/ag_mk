@@ -41,13 +41,22 @@ PRODSUP="/gem_sw/prod/R3.14.12.8/support"
 # rather than edit the vendored source, which stays as production built it.
 export GEM_EPICS_RELEASE=R3.14.12.8
 
+# Same for EPICS: production's build hosts set it to the 3.14 tree, and
+# RULES.Gem runs TDCT as $(EPICS)/extensions/src/tdct/tdct.jar (the tdct-314
+# RPM, production's 2.17.5). The build image's ade.sh points it at the EPICS 7
+# tree, whose tdct 2.18.6 writes different databases. Support modules with
+# schematics (xycom) need it; the spec sets it again for the IOC's own make.
+export EPICS=/gem_sw/epics/R3.14.12.8
+
 [ -d "$SUPPORT_SRC" ] || { echo "ERROR: $SUPPORT_SRC not found" >&2; exit 1; }
 
 # Build order is DERIVED from each module's configure/RELEASE rather than
 # hand-maintained: an earlier hand-written list missed that astlib needs
 # slalib, because half the modules spell the variable PROD_SUPP and the other
-# half PRODSUP. Any reference to $(VAR)/<mod>/<ver> counts as a
-# dependency, whatever the variable is called. References to modules that are
+# half PRODSUP. Any path element <mod>/<ver> (ver like 2-2-5-3) counts as a
+# dependency, whatever comes before it: asyn names seq as
+# $(EPICS_VER)/support/seq/2-2-5-3, which the earlier `$(VAR)/<mod>/<digit>`
+# pattern missed, so asyn was built before seq and failed on ipSNCServer.st. References to modules that are
 # not vendored (pmaclib's stale gemUtil/1-13 line, which nothing uses) are
 # ignored here; a real missing dependency still fails at compile time.
 build_order() {
@@ -57,7 +66,7 @@ build_order() {
         progress=0
         for m in $left; do
             deps=$(grep -hvE '^[[:space:]]*#' "$SUPPORT_SRC"/$m/*/configure/RELEASE* 2>/dev/null \
-                   | grep -oE '\)/[A-Za-z0-9_]+/[0-9]' | cut -d/ -f2 \
+                   | grep -oE '/[A-Za-z0-9_]+/[0-9]+-[0-9]+' | cut -d/ -f2 \
                    | sort -u | grep -vx "$m" || true)
             ok=1
             for d in $deps; do
